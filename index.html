@@ -1,0 +1,48 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SegarKah? Cek Kesegaran Ikan</title>
+<meta name="claude:search" content="Sistem pakar sederhana untuk menilai kesegaran ikan dari foto atau enam ciri indrawi. Pengguna memilih kondisi ikan lalu melihat hasil, tingkat keyakinan, dan alasannya.">
+<style>
+:root{color-scheme:light;--bg:#eef6f7;--card:#fff;--ink:#0d2b36;--ac:#0b7285;--on:#fff}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0b1d24;--card:#14303a;--ink:#e8f4f6;--ac:#4cc3d6;--on:#06232b}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0b1d24;--card:#14303a;--ink:#e8f4f6;--ac:#4cc3d6;--on:#06232b}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:20px}
+.c{background:var(--card);border-radius:14px;padding:14px;margin:12px 0}
+select,button{width:100%;font:inherit;padding:10px;border-radius:8px;border:1px solid var(--ac);background:var(--card);color:var(--ink);margin-top:6px}
+button{background:var(--ac);color:var(--on);font-weight:700}
+</style></head><body><main>
+<h1>🐟 SegarKah?</h1><p>Unggah foto ikan, atau isi 6 ciri di bawah.</p>
+<div class="c"><h2>📷 Cek dari foto</h2><p><small>Foto satu ikan utuh, terang, mata dan insang terlihat. Foto dikirim ke AI (Claude) untuk dianalisis.</small></p>
+<input type="file" id="f" accept="image/*" aria-label="Pilih foto ikan"><img id="pv" alt="Pratinjau foto ikan" hidden style="max-width:100%;border-radius:8px;margin-top:8px">
+<div id="hasil" aria-live="polite" style="white-space:pre-line;margin-top:8px"></div></div>
+<h2>📝 Cek manual</h2><div id="q"></div><button id="go">Periksa</button><div id="out" class="c" hidden aria-live="polite"></div>
+<p><small>Alat bantu belajar, bukan uji laboratorium. Bobot aturan adalah asumsi awal dan belum divalidasi. Jika ragu, jangan dikonsumsi.</small></p>
+</main><script>
+const G=[["Mata",["Cembung, bening","Agak cekung, agak keruh","Cekung, keruh"],.6],
+["Insang",["Merah cerah","Merah kusam / kecokelatan","Cokelat / abu-abu"],.7],
+["Lendir",["Tipis, bening","Mulai keruh","Tebal, menggumpal"],.5],
+["Daging (tekan dengan jari)",["Kenyal, cepat kembali","Lambat kembali","Lembek, bekas tertinggal"],.7],
+["Bau",["Segar seperti laut","Amis kuat","Busuk / asam"],.8],
+["Sisik dan kulit",["Cemerlang, sisik melekat","Agak pudar","Pudar, sisik lepas"],.4]];
+q.innerHTML=G.map((g,i)=>`<label class="c" style="display:block"><b>${g[0]}</b><select id="s${i}"><option value="">Pilih…</option>${g[1].map((t,j)=>`<option value="${j}">${t}</option>`).join("")}</select></label>`).join("");
+const comb=a=>a.reduce((c,x)=>c+x*(1-c),0);
+go.onclick=()=>{out.hidden=false;const v=G.map((g,i)=>document.getElementById("s"+i).value);
+if(v.includes("")){out.textContent="Lengkapi keenam ciri dulu.";return}
+const cf=[0,1,2].map(k=>comb(G.map((g,i)=>+v[i]===k?g[2]:0)));
+let k=cf.indexOf(Math.max(...cf));
+const bad=v[4]==="2";if(bad)k=2;else if(k===0&&v.includes("2"))k=1;
+const R=[["✅ Segar","Segera olah atau simpan dengan es."],["⚠️ Kurang segar","Periksa ulang dengan teliti. Jangan disimpan lama."],["⛔ Tidak segar","Sebaiknya jangan dikonsumsi."]];
+const why=G.filter((g,i)=>+v[i]===k).map(g=>g[0]+": "+g[1][k].toLowerCase());
+out.innerHTML=`<h2>${R[k][0]}</h2><p>${R[k][1]}</p><p>Skor keyakinan aturan: <b>${Math.round(cf[k]*100)}%</b></p><p><b>Alasan:</b> ${why.join("; ")||"ada ciri yang mengkhawatirkan"}.</p>`};
+
+const P=`Kamu menilai kesegaran ikan dari satu foto. Nilai hanya yang benar-benar terlihat: mata, insang, lendir, kulit/sisik. Bau dan tekstur tidak bisa dinilai dari foto. Jika bukan foto ikan atau terlalu buram, katakan begitu dan jangan menebak. Jawab bahasa Indonesia sederhana, teks polos tanpa markdown: Status (Segar / Kurang segar / Tidak segar / Tidak bisa dinilai), Keyakinan (rendah/sedang/tinggi), pengamatan per ciri, dan saran.`;
+const ai=(async()=>{try{const x=window.claude&&await claude.use("sample");return x&&(await x.limits()).images?x:null}catch(e){return null}})();
+const kecil=async file=>{const im=await createImageBitmap(file),r=Math.min(1,1024/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=im.width*r;c.height=im.height*r;c.getContext("2d").drawImage(im,0,0,c.width,c.height);return new Promise(ok=>c.toBlob(ok,"image/jpeg",.85))};
+f.onchange=async()=>{const file=f.files[0];if(!file)return;f.disabled=true;hasil.textContent="Menganalisis…";
+try{const blob=await kecil(file);pv.src=URL.createObjectURL(blob);pv.hidden=false;const s=await ai;
+if(!s)hasil.textContent="Analisis foto hanya aktif lewat tautan Claude (perlu masuk akun). Gunakan cek manual di bawah.";
+else{const r=await s(P,{images:[blob],cache:false,onText:({text})=>hasil.textContent=text});hasil.textContent=r.text+"\n\nPerkiraan dari foto saja. Tetap periksa bau dan tekstur."}}
+catch(e){hasil.textContent="Analisis gagal. Coba lagi atau pakai cek manual."}f.disabled=false};
+</script></body></html>
